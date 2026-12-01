@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixture, ok } from "../api/test-helpers";
 import { type Harness, startHarness } from "./test-helpers";
 
@@ -167,21 +167,60 @@ describe("slugs from the API", () => {
     },
   );
 
-  it("search drops such an entry from the results", async () => {
+  it("warns once per dropping search on stderr with bounded, sanitized slugs (regression T-131)", async () => {
     const search = JSON.parse(fixture("search.json"));
-    search.data.results[0].slug = evil;
-    const warnings: string[] = [];
-    harness = await startHarness([{ body: JSON.stringify(search) }], (message) =>
-      warnings.push(message),
-    );
-    const h = harness;
-    const result = await call(h, "search_entries", { query: "doom" });
-    expect(warnings).toEqual(["search dropped 1 entries with an unsafe slug"]);
-    const slugs = (result.structuredContent as { results: { slug: string }[] }).results.map(
-      (r) => r.slug,
-    );
-    expect(slugs).not.toContain(evil);
-    expect(slugs.length).toBe(search.data.results.length - 1);
+    const valid = { ...search.data.results[0], slug: "a".repeat(256) };
+    const badSlugs = [
+      evil,
+      "bad\n\r\t\u001b[31m\u0085\u202e\u2028\u2029slug",
+      `é${"界".repeat(100)}END`,
+      'bad"\\slug',
+      "c\u200bz",
+      "-lead",
+      "Upper",
+      "a/b",
+    ];
+    search.data.results = [valid, ...badSlugs.map((slug) => ({ ...valid, slug }))];
+    const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+    try {
+      harness = await startHarness([{ body: JSON.stringify(search) }, ok("search.json")], null);
+      const h = harness;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        const result = await call(h, "search_entries", { query: "doom" });
+        expect(result.isError).toBeFalsy();
+        expect(result.structuredContent).toMatchObject({
+          page: search.data.current_page,
+          total_pages: search.data.total_pages,
+          total_results: search.data.total_results,
+          results: [{ slug: valid.slug }],
+        });
+        expect((result.structuredContent as { results: unknown[] }).results).toHaveLength(1);
+        expect(JSON.stringify(result)).not.toContain("search dropped");
+        expect(stderr).toHaveBeenCalledTimes(attempt);
+      }
+      // A cache hit still warns once; a search with no dropped entries stays quiet.
+      expect(h.seen).toHaveLength(1);
+      await call(h, "search_entries", { query: "safe" });
+      expect(stderr).toHaveBeenCalledTimes(2);
+      expect(stdout).not.toHaveBeenCalled();
+      const warning = String(stderr.mock.calls[0]?.[0]);
+      expect(stderr.mock.calls[1]?.[0]).toBe(warning);
+      expect(warning).toContain("search dropped 8 entries with an unsafe slug");
+      expect(warning).toContain(JSON.stringify(evil));
+      expect(warning).toContain('"bad[31mslug" [controls removed]');
+      expect(warning).toContain(`${JSON.stringify(`é${"界".repeat(26)}`)}…`);
+      expect(warning).toContain(JSON.stringify('bad"\\slug'));
+      expect(warning).toContain('"cz" [controls removed]');
+      expect(warning).toContain("3 more");
+      expect(warning).not.toMatch(/END|Upper|a\/b|\ufffd/);
+      expect(warning.endsWith("\n")).toBe(true);
+      expect(warning.slice(0, -1)).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u);
+      expect(Buffer.byteLength(warning, "utf8")).toBeLessThan(1000);
+    } finally {
+      stderr.mockRestore();
+      stdout.mockRestore();
+    }
   });
 });
 

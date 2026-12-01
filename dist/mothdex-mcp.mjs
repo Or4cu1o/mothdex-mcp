@@ -23729,6 +23729,8 @@ function rankLinks(links, preference, allowedHosts) {
 
 // src/server/operations.ts
 var SAFE_SLUG = /^[a-z0-9][a-z0-9-]{0,255}$/;
+var MAX_WARNING_SLUGS = 5;
+var MAX_WARNING_SLUG_BYTES = 80;
 function checkedEntry(op, entry) {
   if (!SAFE_SLUG.test(entry.slug)) {
     throw new MothdexError({ kind: "decode", op, detail: "entry slug has an unexpected form" });
@@ -23753,8 +23755,21 @@ async function searchEntries(env, args) {
     env.signal
   );
   const safe = response.results.filter((entry) => SAFE_SLUG.test(entry.slug));
-  const dropped = response.results.length - safe.length;
-  if (dropped > 0) env.warn?.(`search dropped ${dropped} entries with an unsafe slug`);
+  const dropped = response.results.filter((entry) => !SAFE_SLUG.test(entry.slug));
+  if (dropped.length > 0) {
+    const slugs = dropped.slice(0, MAX_WARNING_SLUGS).map((entry) => {
+      const clean = cleanMessage(entry.slug, Number.POSITIVE_INFINITY);
+      const preview = cleanMessage(clean, MAX_WARNING_SLUG_BYTES);
+      const truncated = preview !== clean ? "\u2026" : "";
+      const removed = clean !== entry.slug ? " [controls removed]" : "";
+      return `${JSON.stringify(preview)}${truncated}${removed}`;
+    });
+    const omitted = dropped.length - slugs.length;
+    const more = omitted > 0 ? ` (${omitted} more)` : "";
+    env.warn?.(
+      `search dropped ${dropped.length} entries with an unsafe slug: ${slugs.join(", ")}${more}`
+    );
+  }
   const empty = response.totalResults === 0;
   return {
     page: empty ? 1 : response.currentPage,
