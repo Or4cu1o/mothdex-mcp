@@ -23,7 +23,10 @@
 
 - Tools (read-only): `search_entries`, `get_entry`, `random_entry`, `list_platforms`, `list_regions`, `db_info`,
   `resolve_download`. Outputs are compact JSON (`structuredContent` plus the same JSON as text).
-  `search_entries` needs at least one filter. `resolve_download` returns links and flags hosts outside the
+  `search_entries` needs at least one filter. Entries with unsafe slugs are omitted; pagination totals stay as
+  reported by the API. Each search that drops entries writes one warning to stderr with the dropped count and
+  up to five sanitized, quoted slugs (each capped at 80 UTF-8 bytes before quoting), plus the omitted count.
+  `resolve_download` returns links and flags hosts outside the
   allowlist; it downloads nothing.
 - Resources: `mothdex://platforms`, `mothdex://regions`, `mothdex://entry/{slug}`.
 - Prompts: `find_best_version`, `build_collection`.

@@ -16,7 +16,7 @@ export interface Harness {
 /** A real MCP client talking to the server over an in-memory pipe; the API answers from `script`. */
 export async function startHarness(
   script: readonly Scripted[],
-  warn: (message: string) => void = () => {},
+  warn?: (message: string) => void,
   download?: DownloadRuntime,
 ): Promise<Harness> {
   const { client, clock, seen } = makeClient(script);
@@ -29,7 +29,7 @@ export async function startHarness(
     version: "0.0.0-test",
     client,
     clock,
-    warn,
+    ...(warn === undefined ? {} : { warn }),
     ...(download === undefined ? {} : { download }),
   })();
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();

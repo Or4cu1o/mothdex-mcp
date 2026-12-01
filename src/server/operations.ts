@@ -1,4 +1,5 @@
 import { type Entry, type Filters, MothdexError } from "../api";
+import { cleanMessage } from "../api/parse";
 import type { Catalog } from "./catalog";
 import { InvalidRequest } from "./errors";
 import { entrySummary, linkSummary } from "./format";
@@ -9,7 +10,7 @@ export interface Env {
   readonly catalog: Catalog;
   readonly allowedHosts: ReadonlySet<string>;
   readonly signal?: AbortSignal;
-  /** One line for the operator (stderr); never carries API text. */
+  /** One line for the operator (stderr); API text must be sanitized and capped. */
   readonly warn?: (message: string) => void;
 }
 
@@ -18,6 +19,9 @@ export interface Env {
  * lowercase words and digits joined by dashes (Sentinela, PR #8). Anything else is untrusted data.
  */
 export const SAFE_SLUG = /^[a-z0-9][a-z0-9-]{0,255}$/;
+
+const MAX_WARNING_SLUGS = 5;
+const MAX_WARNING_SLUG_BYTES = 80;
 
 /** The entry as answered, or a decode failure (api_incompatible) when its slug is not a safe one. */
 export function checkedEntry(op: string, entry: Entry): Entry {
@@ -61,8 +65,18 @@ export async function searchEntries(
     env.signal,
   );
   const safe = response.results.filter((entry) => SAFE_SLUG.test(entry.slug));
-  const dropped = response.results.length - safe.length;
-  if (dropped > 0) env.warn?.(`search dropped ${dropped} entries with an unsafe slug`);
+  const dropped = response.results.filter((entry) => !SAFE_SLUG.test(entry.slug));
+  if (dropped.length > 0) {
+    // Quote after sanitizing: controls cannot forge log lines, and delimiters stay unambiguous.
+    const slugs = dropped
+      .slice(0, MAX_WARNING_SLUGS)
+      .map((entry) => JSON.stringify(cleanMessage(entry.slug, MAX_WARNING_SLUG_BYTES)));
+    const omitted = dropped.length - slugs.length;
+    const more = omitted > 0 ? ` (${omitted} more)` : "";
+    env.warn?.(
+      `search dropped ${dropped.length} entries with an unsafe slug: ${slugs.join(", ")}${more}`,
+    );
+  }
   const empty = response.totalResults === 0;
   return {
     page: empty ? 1 : response.currentPage,
