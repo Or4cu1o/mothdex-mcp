@@ -23757,7 +23757,13 @@ async function searchEntries(env, args) {
   const safe = response.results.filter((entry) => SAFE_SLUG.test(entry.slug));
   const dropped = response.results.filter((entry) => !SAFE_SLUG.test(entry.slug));
   if (dropped.length > 0) {
-    const slugs = dropped.slice(0, MAX_WARNING_SLUGS).map((entry) => JSON.stringify(cleanMessage(entry.slug, MAX_WARNING_SLUG_BYTES)));
+    const slugs = dropped.slice(0, MAX_WARNING_SLUGS).map((entry) => {
+      const clean = cleanMessage(entry.slug, Number.POSITIVE_INFINITY);
+      const preview = cleanMessage(clean, MAX_WARNING_SLUG_BYTES);
+      const truncated = preview !== clean ? "\u2026" : "";
+      const removed = clean !== entry.slug ? " [controls removed]" : "";
+      return `${JSON.stringify(preview)}${truncated}${removed}`;
+    });
     const omitted = dropped.length - slugs.length;
     const more = omitted > 0 ? ` (${omitted} more)` : "";
     env.warn?.(

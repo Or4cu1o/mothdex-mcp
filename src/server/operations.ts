@@ -68,9 +68,13 @@ export async function searchEntries(
   const dropped = response.results.filter((entry) => !SAFE_SLUG.test(entry.slug));
   if (dropped.length > 0) {
     // Quote after sanitizing: controls cannot forge log lines, and delimiters stay unambiguous.
-    const slugs = dropped
-      .slice(0, MAX_WARNING_SLUGS)
-      .map((entry) => JSON.stringify(cleanMessage(entry.slug, MAX_WARNING_SLUG_BYTES)));
+    const slugs = dropped.slice(0, MAX_WARNING_SLUGS).map((entry) => {
+      const clean = cleanMessage(entry.slug, Number.POSITIVE_INFINITY);
+      const preview = cleanMessage(clean, MAX_WARNING_SLUG_BYTES);
+      const truncated = preview !== clean ? "…" : "";
+      const removed = clean !== entry.slug ? " [controls removed]" : "";
+      return `${JSON.stringify(preview)}${truncated}${removed}`;
+    });
     const omitted = dropped.length - slugs.length;
     const more = omitted > 0 ? ` (${omitted} more)` : "";
     env.warn?.(

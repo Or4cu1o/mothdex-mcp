@@ -175,6 +175,7 @@ describe("slugs from the API", () => {
       "bad\n\r\t\u001b[31m\u0085\u202e\u2028\u2029slug",
       `é${"界".repeat(100)}END`,
       'bad"\\slug',
+      "c\u200bz",
       "-lead",
       "Upper",
       "a/b",
@@ -183,7 +184,8 @@ describe("slugs from the API", () => {
     const stderr = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
     try {
-      const h = await start({ body: JSON.stringify(search) }, ok("search.json"));
+      harness = await startHarness([{ body: JSON.stringify(search) }, ok("search.json")], null);
+      const h = harness;
       for (let attempt = 1; attempt <= 2; attempt++) {
         const result = await call(h, "search_entries", { query: "doom" });
         expect(result.isError).toBeFalsy();
@@ -204,13 +206,13 @@ describe("slugs from the API", () => {
       expect(stdout).not.toHaveBeenCalled();
       const warning = String(stderr.mock.calls[0]?.[0]);
       expect(stderr.mock.calls[1]?.[0]).toBe(warning);
-      expect(warning).toContain("search dropped 7 entries with an unsafe slug");
+      expect(warning).toContain("search dropped 8 entries with an unsafe slug");
       expect(warning).toContain(JSON.stringify(evil));
-      expect(warning).toContain('"bad[31mslug"');
-      expect(warning).toContain(JSON.stringify(`é${"界".repeat(26)}`));
+      expect(warning).toContain('"bad[31mslug" [controls removed]');
+      expect(warning).toContain(`${JSON.stringify(`é${"界".repeat(26)}`)}…`);
       expect(warning).toContain(JSON.stringify('bad"\\slug'));
-      expect(warning).toContain('"-lead"');
-      expect(warning).toContain("2 more");
+      expect(warning).toContain('"cz" [controls removed]');
+      expect(warning).toContain("3 more");
       expect(warning).not.toMatch(/END|Upper|a\/b|\ufffd/);
       expect(warning.endsWith("\n")).toBe(true);
       expect(warning.slice(0, -1)).not.toMatch(/[\p{Cc}\p{Cf}\u2028\u2029]/u);

@@ -26,6 +26,7 @@
   `search_entries` needs at least one filter. Entries with unsafe slugs are omitted; pagination totals stay as
   reported by the API. Each search that drops entries writes one warning to stderr with the dropped count and
   up to five sanitized, quoted slugs (each capped at 80 UTF-8 bytes before quoting), plus the omitted count.
+  An ellipsis marks truncation; `[controls removed]` marks sanitization.
   `resolve_download` returns links and flags hosts outside the
   allowlist; it downloads nothing.
 - Resources: `mothdex://platforms`, `mothdex://regions`, `mothdex://entry/{slug}`.

@@ -31,7 +31,8 @@ const DIGITS = /^[+-]?\d+$/;
 /**
  * Defense in depth for server text that reaches a terminal or a log: drops Unicode
  * control (Cc) and format (Cf) characters, then bounds the length in UTF-8 bytes (on a character boundary).
- * Only the upstream error message goes through it; data fields stay raw.
+ * Used for upstream error messages and operator diagnostics (including slug previews);
+ * API data fields stay raw.
  */
 export function cleanMessage(text: string, maxBytes: number = MAX_MESSAGE_BYTES): string {
   const clean = text.replace(CONTROL_OR_FORMAT, "");
