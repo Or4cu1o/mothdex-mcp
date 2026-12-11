@@ -45,7 +45,7 @@ jobs:
       - name: Require the tag to be on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           package-manager-cache: false # no dependency cache in the release path
@@ -226,7 +226,7 @@ jobs:
           done
           if [ "$type" != "commit" ] || [ "$sha" != "$GITHUB_SHA" ]; then echo "tag $TAG does not point at the commit this run built"; exit 1; fi
       # MP-6: the npm CLI is the one bundled with this exact Node (npm >= 11.5.1 is needed for trusted publishing).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
           package-manager-cache: false
